@@ -154,7 +154,14 @@ if [ "x${KERNEL_ONLY}" != "xTRUE" ]; then
 	echo "# 顺序编号 文件名称" > ${LIVE_DIRECTORY}/images/images.list
 
 	declare IMAGE_INDEX=5
-	for i in boot sysroot
+	declare CORE_OVERLAY_LIST="boot sysroot"
+	if [ -f ${NEW_BASE_DIR}/env/distro_core.set ]; then
+		GET_CORE_OVERLAY_LIST=$(cat ${NEW_BASE_DIR}/env/distro_core.set | awk -F'^CORE_PART=' '{ print $2}' | tail -n1)
+		if [ "x${GET_CORE_OVERLAY_LIST}" != "x" ]; then
+			CORE_OVERLAY_LIST="${GET_CORE_OVERLAY_LIST}"
+		fi
+	fi
+	for i in ${CORE_OVERLAY_LIST}
 	do
 		if [ -f ${LIVE_DIRECTORY}/images/${i}.${DISTRO_ARCH}.squashfs ]; then
 			echo "${IMAGE_INDEX} ${i}.${DISTRO_ARCH}" >> ${LIVE_DIRECTORY}/images/images.list
@@ -184,9 +191,15 @@ if [ "x${KERNEL_ONLY}" != "xTRUE" ]; then
 
 	#根据基础squashfs文件生成LABEL字串。
 	if [ "x${DISTRO_LABEL}" == "x" ]; then
-		MD5_1=$(md5sum ${LIVE_DIRECTORY}/images/boot.${DISTRO_ARCH}.squashfs)
-		MD5_2=$(md5sum ${LIVE_DIRECTORY}/images/sysroot.${DISTRO_ARCH}.squashfs)
-		NEW_LABEL="$(echo ${DISTRO_NAME}_${DISTRO_VERSION}_${MD5_1:0:5}${MD5_2:0:5} | sed "s@ @@g")"
+		MD5=""
+		for list_i in ${CORE_OVERLAY_LIST}
+		do
+			MD5_temp=$(md5sum ${LIVE_DIRECTORY}/images/${list_i}.${DISTRO_ARCH}.squashfs)
+			MD5="${MD5}${MD5_temp:0:5}"
+		done
+# 		MD5_2=$(md5sum ${LIVE_DIRECTORY}/images/sysroot.${DISTRO_ARCH}.squashfs)
+# 		NEW_LABEL="$(echo ${DISTRO_NAME}_${DISTRO_VERSION}_${MD5_1:0:5}${MD5_2:0:5} | sed "s@ @@g")"
+		NEW_LABEL="$(echo ${DISTRO_NAME}_${DISTRO_VERSION}_${MD5} | sed "s@ @@g")"
 	else
 		NEW_LABEL="$(echo ${DISTRO_LABEL} | sed "s@ @@g")"
 	fi
@@ -195,9 +208,16 @@ else
 	mkdir -p ${LIVE_DIRECTORY}/images/update
 	#根据基础squashfs文件生成LABEL字串。
 	if [ "x${DISTRO_LABEL}" == "x" ]; then
-		MD5_1=$(md5sum ${NEW_TARGET_SYSDIR}/dist/os/squashfs/${DISTRO_NAME}/${DISTRO_VERSION}/boot.${DISTRO_ARCH}.squashfs)
-		MD5_2=$(md5sum ${NEW_TARGET_SYSDIR}/dist/os/squashfs/${DISTRO_NAME}/${DISTRO_VERSION}/sysroot.${DISTRO_ARCH}.squashfs)
-		NEW_LABEL="$(echo ${DISTRO_NAME}_${DISTRO_VERSION}_${MD5_1:0:5}${MD5_2:0:5} | sed "s@ @@g")"
+# 		MD5_1=$(md5sum ${NEW_TARGET_SYSDIR}/dist/os/squashfs/${DISTRO_NAME}/${DISTRO_VERSION}/boot.${DISTRO_ARCH}.squashfs)
+# 		MD5_2=$(md5sum ${NEW_TARGET_SYSDIR}/dist/os/squashfs/${DISTRO_NAME}/${DISTRO_VERSION}/sysroot.${DISTRO_ARCH}.squashfs)
+# 		NEW_LABEL="$(echo ${DISTRO_NAME}_${DISTRO_VERSION}_${MD5_1:0:5}${MD5_2:0:5} | sed "s@ @@g")"
+		MD5=""
+		for list_i in ${CORE_OVERLAY_LIST}
+		do
+			MD5_temp=$(md5sum ${NEW_TARGET_SYSDIR}/dist/os/squashfs/${DISTRO_NAME}/${DISTRO_VERSION}/${list_i}.${DISTRO_ARCH}.squashfs)
+			MD5="${MD5}${MD5_temp:0:5}"
+		done
+		NEW_LABEL="$(echo ${DISTRO_NAME}_${DISTRO_VERSION}_${MD5} | sed "s@ @@g")"
 	else
 		NEW_LABEL="$(echo ${DISTRO_LABEL} | sed "s@ @@g")"
 	fi
@@ -206,8 +226,17 @@ fi
 if [ "x${KERNEL_ONLY}" != "xTRUE" ]; then
 	# 处理各个squashfs文件
 	if [ -f ${NEW_BASE_DIR}/info_set/release_sort ]; then
-		for i in $(cat ${NEW_BASE_DIR}/info_set/release_sort | grep -v "^#" | sed -e "/^boot$/d" -e "/^sysroot$/d" )
+# 		RELEASE_SORT_LIST=$(cat ${NEW_BASE_DIR}/info_set/release_sort | grep -v "^#" | sed -e "/^boot$/d" -e "/^sysroot$/d" )
+		RELEASE_SORT_LIST="$(cat ${NEW_BASE_DIR}/info_set/release_sort | grep -v "^#") "
+		for list_i in ${CORE_OVERLAY_LIST}
 		do
+			RELEASE_SORT_LIST="$(echo ${RELEASE_SORT_LIST} | sed -e "s@${list_i} @@g")"
+		done
+		for i in ${RELEASE_SORT_LIST} foo
+		do
+			if [ "x${i}" == "xfoo" ]; then
+				continue
+			fi
 			if [ -f ${LIVE_DIRECTORY}/images/${i}.${DISTRO_ARCH}.squashfs ]; then
 				echo "${IMAGE_INDEX} ${i}.${DISTRO_ARCH}" >> ${LIVE_DIRECTORY}/images/images.list
 				if [ -f ${NEW_TARGET_SYSDIR}/dist/os/squashfs/${DISTRO_NAME}/${DISTRO_VERSION}/${i}.update.${DISTRO_ARCH}.squashfs ]; then
@@ -232,7 +261,21 @@ if [ "x${KERNEL_ONLY}" != "xTRUE" ]; then
 	else
 		for i in $(ls ${LIVE_DIRECTORY}/images/*.squashfs | sed "s@${LIVE_DIRECTORY}/images/@@g" | grep "\.${DISTRO_ARCH}\.squashfs" | sed "s@\.${DISTRO_ARCH}\.squashfs@@g")
 		do
-			if [ "x${i}" == "xboot" ] || [ "x${i:0:5}" == "xboot." ] || [ "x${i}" == "xsysroot" ] || [ "x${i:0:8}" == "xsysroot." ] || [ "x${i:0:7}" == "xkernel_" ]; then
+			NOT_TO_LIST=0
+			for list_i in ${CORE_OVERLAY_LIST}
+			do
+				if [ "x${i}" == "x${list_i}" ] || [ "x${i%%.*}" == "x${list_i}" ]; then
+					NOT_TO_LIST=1
+					continue;
+				fi
+			done
+# 			if [ "x${i}" == "xboot" ] || [ "x${i:0:5}" == "xboot." ] || [ "x${i}" == "xsysroot" ] || [ "x${i:0:8}" == "xsysroot." ] || [ "x${i:0:7}" == "xkernel_" ]; then
+# 				continue
+# 			fi
+			if [ "x${NOT_TO_LIST}" == "x1" ]; then
+				continue
+			fi
+			if [ "x${i:0:7}" == "xkernel_" ]; then
 				continue
 			fi
 			echo "# ${IMAGE_INDEX} ${i}.${DISTRO_ARCH}" >> ${LIVE_DIRECTORY}/images/images.list
