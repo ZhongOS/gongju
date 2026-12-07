@@ -58,10 +58,11 @@ declare CROSSTOOLS_DIR_EXT=""
 declare BUILD_ERROR_LIMITE=1
 declare BUILD_ERROR_COUNT=1
 declare SHOW_ERROR_LOG=0
-declare USE_FUSE_OVERLAYFS=1
+declare USE_FUSE_OVERLAYFS=0
 declare SET_BREAK_STEP_FOR_TIME=0
+declare NOT_TO_DOWNLOAD_AT_START=0
 
-while getopts 'fao:rgsP:de:xi:S:O:C:K:tpwclB:h' OPT; do
+while getopts 'fao:rgsP:de:xi:S:O:C:K:tpwclB:nh' OPT; do
     case $OPT in
         f)
             FORCE_BUILD=1
@@ -166,6 +167,9 @@ while getopts 'fao:rgsP:de:xi:S:O:C:K:tpwclB:h' OPT; do
 	B)
 	    SET_BREAK_STEP_FOR_TIME=$OPTARG
 	    ;;
+	n)
+	    NOT_TO_DOWNLOAD_AT_START=1
+	    ;;
         h|?)
             echo "目标系统构建命令。"
             echo ""
@@ -202,6 +206,7 @@ while getopts 'fao:rgsP:de:xi:S:O:C:K:tpwclB:h' OPT; do
 	    echo "        错误数: 2以上，指定错误步骤的上限，达到该限制时将立刻停止构建过程，并显示所有错误步骤。"
 	    echo "    -l: 显示错误日志内容，仅当错误数(-K)指定为 1 或不指定时有效。"
 	    echo "    -B <分钟>: 设置构建进行过程中的中断时间，当每个构建步骤开始前会测试已经进行的时间，如果超过该参数设置的分钟数，则停止构建过程，并返回0，若未设置该参数或参数设置为 0 表示不中断。"
+	    echo "    -n : 设置为若非强制指定（-d 参数），否则启动构建前不进行git类型包的下载。"
             exit 127
     esac
 done
@@ -241,6 +246,22 @@ export BUILD_PACKAGE_CHECK=${BUILD_PACKAGE_CHECK}
 
 export YONGBAO_BUILD_UUID="$(date +%s%N)"
 # echo "YONGBAO_BUILD_UUID: ${YONGBAO_BUILD_UUID}"
+
+if [ -f ${NEW_BASE_DIR}/env/mount.set ]; then
+	case "X$(cat ${NEW_BASE_DIR}/env/mount.set | grep -v "^#" | grep -v "^$" | grep "^OVERLAY_MODE=" | awk -F'=' '{ print $2 }')" in
+		Xoverlayfs)
+			USE_FUSE_OVERLAYFS=0
+			;;
+		Xfuse)
+			USE_FUSE_OVERLAYFS=1
+			;;
+		*)
+			USE_FUSE_OVERLAYFS=0
+			;;
+	esac
+else
+	USE_FUSE_OVERLAYFS=0
+fi
 
 if [ ! -f /usr/bin/fuse-overlayfs ]; then
 	USE_FUSE_OVERLAYFS=0
@@ -905,7 +926,7 @@ function mount_command
 	if [ "x${USE_FUSE_OVERLAYFS}" == "x1" ]; then
 		fuse-overlayfs $@
 	else
-		sudo mount -t overlay overlay $@
+		sudo mount -t overlay overlay -o index=off $@
 	fi
 
 	if [ "x$?" != "x0" ]; then
@@ -1097,7 +1118,7 @@ function overlay_mount
 		mount_command -o index=off,lowerdir=${USE_OVERLAY_DIR}${LOWERDIR_LIST},upperdir=${NEW_TARGET_SYSDIR}/temp/temp_overlay/${1}/${PACKAGE_NAME}.change,workdir=${NEW_TARGET_SYSDIR}/overlaydir/.workerdir ${NEW_TARGET_SYSDIR}/sysroot
 		if [ "x$?" != "x0" ]; then
 			echo "挂载sysroot错误！"
-			echo "sudo mount -t overlay overlay -o index=off,lowerdir=${USE_OVERLAY_DIR}${LOWERDIR_LIST},upperdir=${NEW_TARGET_SYSDIR}/temp/temp_overlay/${1}/${PACKAGE_NAME}.change,workdir=${NEW_TARGET_SYSDIR}/overlaydir/.workerdir ${NEW_TARGET_SYSDIR}/sysroot"
+			echo "mount_command -o lowerdir=${USE_OVERLAY_DIR}${LOWERDIR_LIST},upperdir=${NEW_TARGET_SYSDIR}/temp/temp_overlay/${1}/${PACKAGE_NAME}.change,workdir=${NEW_TARGET_SYSDIR}/overlaydir/.workerdir ${NEW_TARGET_SYSDIR}/sysroot"
 			exit -2
 		fi
 		if [ ! -f ${SCRIPTS_DIR}/step/${1}/${PACKAGE_NAME}.tempfix ]; then
@@ -1133,7 +1154,7 @@ function overlay_mount
 	        if ([ "x${OVERLAY_TEMP_FIX}" == "x1" ] && [ -f ${SCRIPTS_DIR}/step/${1}/overlay_temp_fix_run ]) || [ -f ${SCRIPTS_DIR}/step/${1}/${PACKAGE_NAME}.tempfix ]; then
 #		if [ "x${OVERLAY_TEMP_FIX}" == "x1" ] && [ -f ${SCRIPTS_DIR}/step/${1}/overlay_temp_fix_run ]; then
 # 			sudo mount -t overlay overlay -o index=off,lowerdir=${NEW_TARGET_SYSDIR}/temp/temp_overlay/${1}/${PACKAGE_NAME}.change:${USE_OVERLAY_DIR}${LOWERDIR_LIST},upperdir=${NEW_TARGET_SYSDIR}/packages/${1}/${PACKAGE_NAME}${PACKAGE_SET_ENV}/${PACKAGE_VERSION}/DEST,workdir=${NEW_TARGET_SYSDIR}/overlaydir/.workerdir ${NEW_TARGET_SYSDIR}/sysroot
-			mount_command -o index=off,lowerdir=${NEW_TARGET_SYSDIR}/temp/temp_overlay/${1}/${PACKAGE_NAME}.change:${USE_OVERLAY_DIR}${LOWERDIR_LIST},upperdir=${NEW_TARGET_SYSDIR}/packages/${1}/${PACKAGE_NAME}${PACKAGE_SET_ENV}/${PACKAGE_VERSION}/DEST,workdir=${NEW_TARGET_SYSDIR}/packages/${1}/${PACKAGE_NAME}${PACKAGE_SET_ENV}/${PACKAGE_VERSION}/.workerdir ${NEW_TARGET_SYSDIR}/sysroot
+			mount_command -o lowerdir=${NEW_TARGET_SYSDIR}/temp/temp_overlay/${1}/${PACKAGE_NAME}.change:${USE_OVERLAY_DIR}${LOWERDIR_LIST},upperdir=${NEW_TARGET_SYSDIR}/packages/${1}/${PACKAGE_NAME}${PACKAGE_SET_ENV}/${PACKAGE_VERSION}/DEST,workdir=${NEW_TARGET_SYSDIR}/packages/${1}/${PACKAGE_NAME}${PACKAGE_SET_ENV}/${PACKAGE_VERSION}/.workerdir ${NEW_TARGET_SYSDIR}/sysroot
 			if [ "x$?" != "x0" ]; then
 				echo "挂载sysroot错误！"
 # 				echo "sudo mount -t overlay overlay -o index=off,lowerdir=${NEW_TARGET_SYSDIR}/temp/temp_overlay/${1}/${PACKAGE_NAME}.change:${USE_OVERLAY_DIR}${LOWERDIR_LIST},upperdir=${NEW_TARGET_SYSDIR}/packages/${1}/${PACKAGE_NAME}${PACKAGE_SET_ENV}/${PACKAGE_VERSION}/DEST,workdir=${NEW_TARGET_SYSDIR}/overlaydir/.workerdir ${NEW_TARGET_SYSDIR}/sysroot"
@@ -1142,7 +1163,7 @@ function overlay_mount
 			fi
 		else
 # 			sudo mount -t overlay overlay -o index=off,lowerdir=${USE_OVERLAY_DIR}${LOWERDIR_LIST},upperdir=${NEW_TARGET_SYSDIR}/packages/${1}/${PACKAGE_NAME}${PACKAGE_SET_ENV}/${PACKAGE_VERSION}/DEST,workdir=${NEW_TARGET_SYSDIR}/overlaydir/.workerdir ${NEW_TARGET_SYSDIR}/sysroot
-			mount_command -o index=off,lowerdir=${USE_OVERLAY_DIR}${LOWERDIR_LIST},upperdir=${NEW_TARGET_SYSDIR}/packages/${1}/${PACKAGE_NAME}${PACKAGE_SET_ENV}/${PACKAGE_VERSION}/DEST,workdir=${NEW_TARGET_SYSDIR}/packages/${1}/${PACKAGE_NAME}${PACKAGE_SET_ENV}/${PACKAGE_VERSION}/.workerdir ${NEW_TARGET_SYSDIR}/sysroot
+			mount_command -o lowerdir=${USE_OVERLAY_DIR}${LOWERDIR_LIST},upperdir=${NEW_TARGET_SYSDIR}/packages/${1}/${PACKAGE_NAME}${PACKAGE_SET_ENV}/${PACKAGE_VERSION}/DEST,workdir=${NEW_TARGET_SYSDIR}/packages/${1}/${PACKAGE_NAME}${PACKAGE_SET_ENV}/${PACKAGE_VERSION}/.workerdir ${NEW_TARGET_SYSDIR}/sysroot
 			if [ "x$?" != "x0" ]; then
 				echo "挂载sysroot错误！"
 # 				echo "sudo mount -t overlay overlay -o index=off,lowerdir=${USE_OVERLAY_DIR}${LOWERDIR_LIST},upperdir=${NEW_TARGET_SYSDIR}/packages/${1}/${PACKAGE_NAME}${PACKAGE_SET_ENV}/${PACKAGE_VERSION}/DEST,workdir=${NEW_TARGET_SYSDIR}/overlaydir/.workerdir ${NEW_TARGET_SYSDIR}/sysroot"
@@ -1173,7 +1194,7 @@ function overlay_mount
 #			fn_overlay_temp_fix_run "${1}"
 #			overlay_umount
 #			sync
-			mount_command -o index=off,lowerdir=${NEW_TARGET_SYSDIR}/temp/temp_overlay/${1}/${PACKAGE_NAME}.change:${USE_OVERLAY_DIR}${LOWERDIR_LIST},upperdir=${NEW_TARGET_SYSDIR}/temp/temp_overlay/${1}/${PACKAGE_NAME},workdir=${NEW_TARGET_SYSDIR}/overlaydir/.workerdir ${NEW_TARGET_SYSDIR}/sysroot
+			mount_command -o lowerdir=${NEW_TARGET_SYSDIR}/temp/temp_overlay/${1}/${PACKAGE_NAME}.change:${USE_OVERLAY_DIR}${LOWERDIR_LIST},upperdir=${NEW_TARGET_SYSDIR}/temp/temp_overlay/${1}/${PACKAGE_NAME},workdir=${NEW_TARGET_SYSDIR}/overlaydir/.workerdir ${NEW_TARGET_SYSDIR}/sysroot
 			if [ "x$?" != "x0" ]; then
 				echo "挂载sysroot错误！"
 				echo "sudo mount -t overlay overlay -o index=off,lowerdir=${NEW_TARGET_SYSDIR}/temp/temp_overlay/${1}/${PACKAGE_NAME}.change:${USE_OVERLAY_DIR}${LOWERDIR_LIST},upperdir=${NEW_TARGET_SYSDIR}/temp/temp_overlay/${1}/${PACKAGE_NAME},workdir=${NEW_TARGET_SYSDIR}/overlaydir/.workerdir ${NEW_TARGET_SYSDIR}/sysroot"
@@ -1182,14 +1203,14 @@ function overlay_mount
 		else
 			USE_OVERLAY_DIR="${USE_OVERLAY_DIR:0:-1}"
 			if [ "x${OVERLAY_TEMP_FIX}" != "x2" ]; then  # 除了final_run之外的步骤
-				mount_command -o index=off,lowerdir=${LOWERDIR_LIST},upperdir=${USE_OVERLAY_DIR},workdir=${NEW_TARGET_SYSDIR}/overlaydir/.workerdir ${NEW_TARGET_SYSDIR}/sysroot
+				mount_command -o lowerdir=${LOWERDIR_LIST},upperdir=${USE_OVERLAY_DIR},workdir=${NEW_TARGET_SYSDIR}/overlaydir/.workerdir ${NEW_TARGET_SYSDIR}/sysroot
 				if [ "x$?" != "x0" ]; then
 					echo "挂载sysroot错误！"
 					echo "sudo mount -t overlay overlay -o index=off,lowerdir=${LOWERDIR_LIST},upperdir=${USE_OVERLAY_DIR},workdir=${NEW_TARGET_SYSDIR}/overlaydir/.workerdir ${NEW_TARGET_SYSDIR}/sysroot"
 					exit -2
 				fi
 			else  # final_run步骤
-				mount_command -o index=off,lowerdir=${NEW_TARGET_SYSDIR}/overlaydir/.lowerdir,upperdir=${USE_OVERLAY_DIR},workdir=${NEW_TARGET_SYSDIR}/overlaydir/.workerdir ${NEW_TARGET_SYSDIR}/sysroot
+				mount_command -o lowerdir=${NEW_TARGET_SYSDIR}/overlaydir/.lowerdir,upperdir=${USE_OVERLAY_DIR},workdir=${NEW_TARGET_SYSDIR}/overlaydir/.workerdir ${NEW_TARGET_SYSDIR}/sysroot
 				if [ "x$?" != "x0" ]; then
 					echo "挂载sysroot错误！"
 					echo "sudo mount -t overlay overlay -o index=off,lowerdir=${NEW_TARGET_SYSDIR}/overlaydir/.lowerdir,upperdir=${USE_OVERLAY_DIR},workdir=${NEW_TARGET_SYSDIR}/overlaydir/.workerdir ${NEW_TARGET_SYSDIR}/sysroot"
@@ -2191,6 +2212,10 @@ function get_fit_error_info
 		echo "指定的 ${1} 文件不存在。"
 		return 0
 	fi
+
+	mkdir -p ${NEW_TARGET_SYSDIR}/collect
+	cp ${1} ${NEW_TARGET_SYSDIR}/collect/error.log
+
 	TRUE_ERROR_MESSAGE="$(cat ${1})"
 	GET_TRUE_ERROR_MESSAGE=$(echo "${TRUE_ERROR_MESSAGE}" | grep "A full log can be found at")
 	if [ "x${GET_TRUE_ERROR_MESSAGE}" != "x" ]; then
@@ -2201,11 +2226,33 @@ function get_fit_error_info
 		TRUE_ERROR_FILE="$(echo "${GET_TRUE_ERROR_MESSAGE}" | awk -F' ' '{ print $NF }' | head -n 1)"
 		if [ -n "${TRUE_ERROR_FILE}" ] && [ -f "${TRUE_ERROR_FILE}" ]; then
 			cat ${TRUE_ERROR_FILE} | tail -n 300
+			cp ${TRUE_ERROR_FILE} ${NEW_TARGET_SYSDIR}/collect/error_file.txt
 		fi
 	fi
 	return 0
 }
 
+
+function finish_pack_run
+{
+	if [ "x${1}" == "x" ]; then
+		return
+	fi
+	if [ "x${2}" == "x" ]; then
+		return
+	fi
+	if [ "x${3}" == "x" ]; then
+		return
+	fi
+	declare SCRIPT_FILE="${1}"
+	declare STEP_STAGE="${2}"
+	declare PACKAGE_NAME="${3}"
+	if [ -f ${NEW_BASE_DIR}/env/${STEP_STAGE}/overlay.set ]; then
+		declare OS_RUN_OVERLAY_DIR=$(get_overlay_dirname ${NEW_BASE_DIR}/env/${STEP_STAGE}/overlay.set)
+		if [ -f ${SCRIPTS_DIR}/step/${SCRIPT_FILE}.finish_run ]; then
+		fi
+	fi
+}
 
 
 mkdir -p ${NEW_TARGET_SYSDIR}
@@ -2356,12 +2403,14 @@ if [ -f ${NEW_TARGET_SYSDIR}/status/${INDEX_MD5SUM_FILE} ]; then
 #					tools/get_all_package_url.sh ${WORLD_PARM} -a -i ${INDEX_STEP_FILE}
 #				fi
 			else
-				echo "本次创建的索引文件与上次的内容不同，可能会存在需要下载的软件包，开始进行必要的下载..."
-#				if [ -f proxy.set ]; then
-					tools/get_all_package_url.sh ${WORLD_PARM} -a ${USE_PROXY_DOWNLOAD} -g -i ${INDEX_STEP_FILE}
-#				else
-#					tools/get_all_package_url.sh -a -g -i ${INDEX_STEP_FILE}
-#				fi
+				if [ "x${NOT_TO_DOWNLOAD_AT_START}" != "x1" ]; then
+					echo "本次创建的索引文件与上次的内容不同，可能会存在需要下载的软件包，开始进行必要的下载..."
+#					if [ -f proxy.set ]; then
+						tools/get_all_package_url.sh ${WORLD_PARM} -a ${USE_PROXY_DOWNLOAD} -g -i ${INDEX_STEP_FILE}
+#					else
+#						tools/get_all_package_url.sh -a -g -i ${INDEX_STEP_FILE}
+#					fi
+				fi
 			fi
 			echo "下载完成。"
 			cp_file_and_sources
@@ -2377,13 +2426,15 @@ else
 #		fi
 		echo "下载完成。"
 	else
-		echo "开始下载必要的软件包..."
-#		if [ -f proxy.set ]; then
-			tools/get_all_package_url.sh ${WORLD_PARM} -a ${USE_PROXY_DOWNLOAD} -g -i ${INDEX_STEP_FILE}
-#		else
-#			tools/get_all_package_url.sh -g -i ${INDEX_STEP_FILE}
-#		fi
-		echo "下载完成。"
+		if [ "x${NOT_TO_DOWNLOAD_AT_START}" != "x1" ]; then
+			echo "开始下载必要的软件包..."
+#			if [ -f proxy.set ]; then
+				tools/get_all_package_url.sh ${WORLD_PARM} -a ${USE_PROXY_DOWNLOAD} -g -i ${INDEX_STEP_FILE}
+#			else
+#				tools/get_all_package_url.sh -g -i ${INDEX_STEP_FILE}
+#			fi
+			echo "下载完成。"
+		fi
 	fi
 	cp_file_and_sources
 fi
@@ -2437,7 +2488,8 @@ md5sum ${INDEX_STEP_FILE} > ${NEW_TARGET_SYSDIR}/status/${INDEX_MD5SUM_FILE}
 # fi
 
 
-while mount | grep "overlay on ${NEW_TARGET_SYSDIR}/sysroot type " > /dev/null
+# while mount | grep "overlay on ${NEW_TARGET_SYSDIR}/sysroot type " > /dev/null
+while mount | grep "on ${NEW_TARGET_SYSDIR}/sysroot type " > /dev/null
 do
 	echo "卸载已挂载的目录 ${NEW_TARGET_SYSDIR}/sysroot ..."
 	overlay_umount
@@ -2518,6 +2570,7 @@ do
 	export OPT_SET_OVERLAY_DIR="$(set_overlay_dir_form_opt "${PACKAGE_ALL_OPT}")"
 #	echo "OPT_SET_OVERLAY_DIR: ${OPT_SET_OVERLAY_DIR}"
 
+	# 获取软件包的 git commit 信息。
 	if [ -f ${SOURCES_DIR}/url/${STEP_STAGE}/${PACKAGE_NAME} ]; then
 		PKG_FILENAME=$(cat ${SOURCES_DIR}/url/${STEP_STAGE}/${PACKAGE_NAME} | awk -F'|' '{ print $3 }' | sed "s@\.tar\.gz\$@@g")
 		if [ -f ${NEW_BASE_DIR}/downloads/sources/files/${PKG_FILENAME}.commit ]; then
@@ -2526,8 +2579,15 @@ do
 			PACKAGE_GIT_COMMIT=""
 		fi
 	fi
+	PACKAGE_ISGIT=False
+	PACKAGE_GIT_BRANCH=""
+	if [ -f ${SOURCES_DIR}/url/${STEP_STAGE}/${PACKAGE_NAME}.gitinfo ]; then
+		PACKAGE_ISGIT=True
+		PACKAGE_GIT_BRANCH=$(cat ${SOURCES_DIR}/url/${STEP_STAGE}/${PACKAGE_NAME}.gitinfo | awk -F'|' '{ print $1 }')
+	fi
 
-	if [ "x${PACKAGE_VERSION}" == "xgit" ] || [ "x${PACKAGE_VERSION}" == "xgit-default" ]; then
+# 	if [ "x${PACKAGE_VERSION}" == "xgit" ] || [ "x${PACKAGE_VERSION}" == "xgit-default" ]; then
+	if [ "x${PACKAGE_ISGIT}" == "xTrue" ]; then
 		PACKAGE_VERSION="git$([[ "${PACKAGE_GIT_COMMIT}" == "" ]] && echo "" || echo "_$(echo ${PACKAGE_GIT_COMMIT} | sed "s@COMMIT=@@g" | cut -c1-8)")"
 	fi
 
@@ -2611,6 +2671,7 @@ do
 						echo -n -e "\r${STEP_STAGE} 组中的 ${PACKAGE_NAME} 软件包 ${SHOW_PACKAGE_OPT} 已完成制作。\033[0K"
 					fi
 					create_os_run "${SCRIPT_FILE}" "${STEP_STAGE}" "${PACKAGE_NAME}" "${PACKAGE_INDEX}"
+					finish_pack_run "${SCRIPT_FILE}" "${STEP_STAGE}" "${PACKAGE_NAME}" "${PACKAGE_INDEX}"
 					continue;
 				else
 					echo -e "\r\e[033m${STEP_STAGE} 组中的 ${PACKAGE_NAME} 因相关步骤的重构而要重新执行。\e[0m\033[0K"
@@ -2681,6 +2742,26 @@ do
 	fi
 	RET_VAL=0
 
+	# 获取软件包的 git commit 信息。
+	if [ -f ${SOURCES_DIR}/url/${STEP_STAGE}/${PACKAGE_NAME} ]; then
+		PKG_FILENAME=$(cat ${SOURCES_DIR}/url/${STEP_STAGE}/${PACKAGE_NAME} | awk -F'|' '{ print $3 }' | sed "s@\.tar\.gz\$@@g")
+		if [ -f ${NEW_BASE_DIR}/downloads/sources/files/${PKG_FILENAME}.commit ]; then
+			PACKAGE_GIT_COMMIT="$(cat ${NEW_BASE_DIR}/downloads/sources/files/${PKG_FILENAME}.commit)"
+		else
+			PACKAGE_GIT_COMMIT=""
+		fi
+	fi
+	PACKAGE_ISGIT=False
+	PACKAGE_GIT_BRANCH=""
+	if [ -f ${SOURCES_DIR}/url/${STEP_STAGE}/${PACKAGE_NAME}.gitinfo ]; then
+		PACKAGE_ISGIT=True
+		PACKAGE_GIT_BRANCH=$(cat ${SOURCES_DIR}/url/${STEP_STAGE}/${PACKAGE_NAME}.gitinfo | awk -F'|' '{ print $1 }')
+	fi
+	if [ "x${PACKAGE_ISGIT}" == "xTrue" ]; then
+		PACKAGE_VERSION="git$([[ "${PACKAGE_GIT_COMMIT}" == "" ]] && echo "" || echo "_$(echo ${PACKAGE_GIT_COMMIT} | sed "s@COMMIT=@@g" | cut -c1-8)")"
+	fi
+
+
 	grep "^${STEP_STAGE}$" ${NEW_TARGET_SYSDIR}/logs/step_begin_run_save > /dev/null
 	if [ "x$?" == "x0" ]; then
 		echo -n "运行 ${STEP_STAGE} 初始化脚本..."
@@ -2712,7 +2793,11 @@ do
 	
 	if [ "x${PACKAGE_NAME}" != "xfinal_run" ]; then
 		if [ "x${PACKAGE_VERSION}" != "xNULL" ]; then
-			echo -n "制作 ${STEP_STAGE} 组中的 ${PACKAGE_NAME} - ${PACKAGE_VERSION} 软件包..."
+			if [ "x${PACKAGE_ISGIT}" != "xTrue" ]; then
+				echo -n "制作 ${STEP_STAGE} 组中的 ${PACKAGE_NAME} - ${PACKAGE_VERSION} 软件包..."
+			else
+				echo -n "制作 ${STEP_STAGE} 组中的 ${PACKAGE_NAME} - ${PACKAGE_GIT_BRANCH} ${PACKAGE_VERSION} 软件包..."
+			fi
 		else
 			echo -n "制作 ${STEP_STAGE} 组中的 ${PACKAGE_NAME} 软件包..."
 		fi
@@ -2789,6 +2874,7 @@ do
 		esac
 	fi
 
+
 	if [ -f ${NEW_BASE_DIR}/env/${STEP_STAGE}/overlay.set ]; then
 		overlay_umount
 		if [ "x${SINGLE_PACKAGE}" != "x1" ]; then
@@ -2808,6 +2894,7 @@ do
 	fi
 
 	if [ "x${PACKAGE_NAME}" != "xfinal_run" ] && [ "x${PACKAGE_SET_STATUS_FILE}" == "x1" ] && [ "x${SINGLE_PACKAGE}" == "x0" ]; then
+		# 创建已完成状态文件
 		if [ -f ${NEW_BASE_DIR}/env/${STEP_STAGE}/overlay.set ]; then
 	                SAVEFILE_OVERLAY_NAME=$(get_overlay_dirname ${NEW_BASE_DIR}/env/${STEP_STAGE}/overlay.set)
 			if [ ! -f ${NEW_TARGET_SYSDIR}/overlaydir/${SAVEFILE_OVERLAY_NAME}.released ]; then
@@ -2828,6 +2915,7 @@ do
 			echo "${PACKAGE_GIT_COMMIT}$(tools/show_package_script.sh ${WORLD_PARM} -n ${SCRIPT_FILE})" | md5sum > ${NEW_TARGET_SYSDIR}/status/${STEP_STAGE}/${STATUS_FILE}
 		fi
 
+		# 更新观察文件，为关联步骤提供判断
 		if [ "x${TEST_WATCH_PACKAGE}" == "x0" ]; then
 			# 默认运行或强制运行，创建 WATCH_ID 。
 # 			echo -n "强制执行 $(date +%s)"
@@ -2844,13 +2932,18 @@ do
 
 	echo -e "\e[032m完成！\e[0m"
 
+	finish_pack_run "${SCRIPT_FILE}" "${STEP_STAGE}" "${PACKAGE_NAME}" "${PACKAGE_INDEX}"
+
+	# 对 SINALE_PACKAGE 方式构建的步骤进行打包
 	if [ "x${PACKAGE_NAME}" != "xfinal_run" ] && [ "x${SINGLE_PACKAGE}" == "x1" ] && ( [ "x${SINGLE_PACKAGE_TAR}" != "xnone" ] && [ "x${SINGLE_PACKAGE_TAR}" != "" ] ) ; then
 # 		packagedir_to_pack "${NEW_TARGET_SYSDIR}/packages/${STEP_STAGE}/${PACKAGE_NAME}${PACKAGE_SET_ENV}/${PACKAGE_VERSION}" "DEST.${DATA_SUFF}" "${ORIG_OVERLAY_DIR}" "${PACKAGE_NAME}" "${PACKAGE_VERSION}" "$([[ "${PACKAGE_SET_ENV}" == "" ]] && echo "${ARCH_NAME}" || echo "${PACKAGE_SET_ENV}")"
 		packagedir_to_pack "${NEW_TARGET_SYSDIR}/packages/${STEP_STAGE}/${PACKAGE_NAME}${PACKAGE_SET_ENV}/${PACKAGE_VERSION}" "DEST.${DATA_SUFF}" "${ORIG_OVERLAY_DIR}" "${PACKAGE_NAME}" "${PACKAGE_VERSION}" "$([[ "${PACKAGE_SET_ENV}" == "" ]] && echo "${ARCH_NAME}" || echo "${PACKAGE_SET_ENV}" | sed "s@^_@@g")"
 	fi
 
+	# 如果有 os_run 的脚本文件则放入对应的目录中
 	create_os_run "${SCRIPT_FILE}" "${STEP_STAGE}" "${PACKAGE_NAME}" "${PACKAGE_INDEX}"
 
+	# 已完成步骤，在host-tools 和 cross-tools 步骤组写入自身对应目录的 Yongbao/status 目录，其它步骤组则写入目标系统的 /var/Yongbao/status 目录中。
 	if [ "x${STEP_STAGE}" == "xhost-tools" ] || [ "x${STEP_STAGE}" == "xcross-tools" ]; then
 		if [ "x${PACKAGE_NAME}" != "xfinal_run" ] && [ "x${PACKAGE_SET_STATUS_FILE}" == "x1" ] && [ "x${SINGLE_PACKAGE}" == "x0" ]; then
 			if [ -d ${NEW_TARGET_SYSDIR}/${STEP_STAGE} ]; then
@@ -2911,6 +3004,7 @@ do
 		fi
 	fi
 
+	# 写入 build_log 日志
 	echo -n "${STEP_STAGE}/${PACKAGE_NAME} : " >> ${NEW_TARGET_SYSDIR}/logs/build_log
 	if [ -f ${SOURCES_DIR}/url/${STEP_STAGE}/${PACKAGE_NAME} ]; then
 		PACKAGE_URL=$(cat ${SOURCES_DIR}/url/${STEP_STAGE}/${PACKAGE_NAME})
