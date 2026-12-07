@@ -794,13 +794,55 @@ function unpack_for_pkg_format
 	if [ "x${3}" == "x" ]; then
 		return
 	fi
-	rpmbuild --target=${3} -bp SPECS/${2}.spec --define "_topdir ${PWD}"
-# 	rpmbuild --buildroot=${PWD}/test --target=loongarch64 -bp gcc.spec --define "_topdir ${PWD}"
-	if [ "x${4}" != "x0" ]; then
-		RPM_PACKAGE_NAME=$(rpm --specfile --target=${3} --info SPECS/${2}.spec | grep Name | head -n1 | awk -F':' '{ print $2 }' | sed "s@ @@g")
-		RPM_PACKAGE_VERSION=$(rpm --specfile --target=${3} --info SPECS/${2}.spec | grep Version | head -n1 | awk -F':' '{ print $2 }' | sed "s@ @@g")
-		cd BUILD/${RPM_PACKAGE_NAME}-${RPM_PACKAGE_VERSION}*
-	fi
+
+	case "x${1}" in
+		xrpm)
+# 			rpmbuild --buildroot=${PWD}/test --target=loongarch64 -bp gcc.spec --define "_topdir ${PWD}"
+# 			rpmbuild --target=${3} -bp SPECS/${2}.spec --define "_topdir ${PWD}"
+			rpmbuild --target=${3} -bp SPECS/${2}.spec --define "_topdir ${PWD}" --define "_dbpath ${PWD}/rpmdb" --define "_tmppath ${PWD}/tmp" --nodeps
+
+			RPM_PACKAGE_NAME=$(rpm --define "_topdir ${PWD}" --define "_dbpath ${PWD}/rpmdb" --define "_tmppath ${PWD}/tmp" --specfile --target=${3} --info SPECS/${2}.spec | grep Name | head -n1 | awk -F':' '{ print $2 }' | sed "s@ @@g")
+			RPM_PACKAGE_VERSION=$(rpm --define "_topdir ${PWD}" --define "_dbpath ${PWD}/rpmdb" --define "_tmppath ${PWD}/tmp" --specfile --target=${3} --info SPECS/${2}.spec | grep Version | head -n1 | awk -F':' '{ print $2 }' | sed "s@ @@g")
+			if [ "x${4}" == "x" ]; then
+				if [ -d BUILD/${RPM_PACKAGE_NAME}-${RPM_PACKAGE_VERSION}-build ]; then
+					cd BUILD/${RPM_PACKAGE_NAME}-${RPM_PACKAGE_VERSION}-build/${RPM_PACKAGE_NAME}-${RPM_PACKAGE_VERSION}*
+				else
+					cd BUILD/${RPM_PACKAGE_NAME}-${RPM_PACKAGE_VERSION}*
+				fi
+			else
+				RPM_PACKAGE_VERSION_DIR=$(echo "${4}" | sed "s@<PACKAGE_NAME>@${RPM_PACKAGE_NAME}@g" | sed "s@<PACKAGE_VERSION>@${RPM_PACKAGE_VERSION}@g" | sed "s@[^[:alnum:]._<>/-]@@g")
+				if [ -d BUILD/${RPM_PACKAGE_NAME}-${RPM_PACKAGE_VERSION}-build ]; then
+					cd BUILD/${RPM_PACKAGE_NAME}-${RPM_PACKAGE_VERSION}-build/${RPM_PACKAGE_VERSION_DIR}*
+				else
+					cd BUILD/${RPM_PACKAGE_VERSION_DIR}*
+				fi
+			fi
+			;;
+		xrpm_raw_source)
+			RPM_PACKAGE_NAME=$(rpm --define "_topdir ${PWD}" --define "_dbpath ${PWD}/rpmdb" --define "_tmppath ${PWD}/tmp" --specfile --target=${3} --info SPECS/${2}.spec | grep Name | head -n1 | awk -F':' '{ print $2 }' | sed "s@ @@g")
+			RPM_PACKAGE_VERSION=$(rpm --define "_topdir ${PWD}" --define "_dbpath ${PWD}/rpmdb" --define "_tmppath ${PWD}/tmp" --specfile --target=${3} --info SPECS/${2}.spec | grep Version | head -n1 | awk -F':' '{ print $2 }' | sed "s@ @@g")
+			mkdir -p BUILD
+			if [ "x${4}" == "x" ]; then
+				UNPACK_FILE_NAME=$(find SOURCES/ -maxdepth 1 -type f -name "${RPM_PACKAGE_NAME}-${RPM_PACKAGE_VERSION}*.tar.*" ! -name "*.sig" ! -name "*.asc" | sort -n | tail -n 1)
+				if [ "x${UNPACK_FILE_NAME}" != "x" ]; then
+					tar xvf ${UNPACK_FILE_NAME} -C BUILD/
+#				else
+#					tar xvf SOURCES/${RPM_PACKAGE_NAME}-${RPM_PACKAGE_VERSION}*.tar.* -C BUILD/
+				fi
+				cd BUILD/${RPM_PACKAGE_NAME}-${RPM_PACKAGE_VERSION}*
+			else
+				RPM_PACKAGE_VERSION_DIR=$(echo "${4}" | sed "s@<PACKAGE_NAME>@${RPM_PACKAGE_NAME}@g" | sed "s@<PACKAGE_VERSION>@${RPM_PACKAGE_VERSION}@g" | sed "s@[^[:alnum:]._<>/-]@@g")
+				UNPACK_FILE_NAME=$(find SOURCES/ -maxdepth 1 -type f -name "${RPM_PACKAGE_VERSION_DIR##/*}*.tar.*" ! -name "*.sig" ! -name "*.asc" | sort -n | tail -n 1)
+				if [ "x${UNPACK_FILE_NAME}" != "x" ]; then
+					tar xvf ${UNPACK_FILE_NAME} -C BUILD/
+				fi
+				cd BUILD/${RPM_PACKAGE_VERSION_DIR}*
+			fi
+			;;
+		*)
+			return
+			;;
+	esac
 	return
 }
 
@@ -819,4 +861,19 @@ function check_gnu_Makefile
 		echo "${GREP_RETURN_STR}"
 		exit 1;
 	fi
+}
+
+function install_for_pkg_format
+{
+	case "x${1}" in
+		xtar)
+			;;
+		xrpm)
+			ls ${NEW_TARGET_SYSDIR}/dist/rpms/${RUN_TARGET_ARCH}/${STEP_BUILDNAME}/${STEP_PACKAGENAME}/7.3.3/loongarch64/
+			;;
+		*)
+			echo "无法识别指定的格式 ${1} ，无法进行处理。"
+			exit 1
+			;;
+	esac
 }
