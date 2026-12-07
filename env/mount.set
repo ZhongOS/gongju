@@ -1,0 +1,2 @@
+# OVERLAY_MODE 用于设置哪种方式挂载文件系统，支持：overlayfs (使用内核的overlayfs）和 fuse (使用 fuse-overlayfs)
+OVERLAY_MODE=overlayfs
