@@ -42,7 +42,8 @@ while getopts 'd:wh' OPT; do
 done
 shift $(($OPTIND - 1))
 
-declare GIT_DIR=${NEW_BASE_DIR}/downloads/sources/git
+# declare GIT_DIR=${NEW_BASE_DIR}/downloads/sources/git
+
 if [ "x${SET_DEST_DIR}" == "x" ]; then
 	declare DEST_DIR=${NEW_BASE_DIR}/downloads/sources/files/
 else
@@ -93,12 +94,12 @@ if [ "x${PKG_FORMAT}" == "x" ]; then
 fi
 
 
-if [ "x${GIT_DIR}" == "x" ]; then
-	GIT_DIR=${NEW_BASE_DIR}/downloads/sources/git
-	DEST_DIR=${NEW_BASE_DIR}/downloads/sources/files/
-else
+# if [ "x${GIT_DIR}" == "x" ]; then
+# 	GIT_DIR=${NEW_BASE_DIR}/downloads/sources/git
+# 	DEST_DIR=${NEW_BASE_DIR}/downloads/sources/files/
+# else
 	GIT_DIR=${NEW_BASE_DIR}/downloads/sources/resource_git/${PKG_NAME}/
-fi
+# fi
 mkdir -p ${GIT_DIR}
 echo "pushd ${GIT_DIR}"
 pushd ${GIT_DIR}
@@ -145,12 +146,54 @@ if [ "x${PKG_FORMAT}" != "xsource" ]; then
  				mv SOURCES/*.spec SPECS
 			popd
 			;;
+		xrpm_getsource)
+			pushd ${PKG_NAME}${PKG_VERSION}_git
+				cat sources | while read line
+				do
+					HASH_MODE=$(echo "${line}" | awk -F' ' '{ print $1 }')
+					if [ "x${HASH_MODE}" == "xSHA512" ]; then
+						RPM_GIT_PACKAGE_NAME=$(echo "${PKG_URL##*/}" | sed "s@\.git\$@@g")
+						RPM_PACKAGE_NAME=$(echo "${line}" | awk -F' ' '{ print $2 }')
+						HASH_VAL=$(echo "${line}" | awk -F' ' '{ print $4 }')
+						TMP_VALUE=""
+						echo ${RPM_PACKAGE_NAME:1:-1}
+						if [ ! -f ${RPM_PACKAGE_NAME:1:-1} ]; then
+							echo "wget --no-check-certificate https://src.fedoraproject.org/repo/pkgs/${RPM_GIT_PACKAGE_NAME}/${RPM_PACKAGE_NAME:1:-1}/${HASH_MODE,,}/${HASH_VAL}/${RPM_PACKAGE_NAME:1:-1} -O ${RPM_PACKAGE_NAME:1:-1}"
+							wget -c --no-check-certificate "https://src.fedoraproject.org/repo/pkgs/${RPM_GIT_PACKAGE_NAME}/${RPM_PACKAGE_NAME:1:-1}/${HASH_MODE,,}/${HASH_VAL}/${RPM_PACKAGE_NAME:1:-1}" -O ${RPM_PACKAGE_NAME:1:-1}
+						else
+							TMP_VALUE=$(${HASH_MODE,,}sum ${RPM_PACKAGE_NAME:1:-1} | gawk -F' ' '{ print $1 }')
+							if [ "x${TMP_VALUE}" != "x${HASH_VAL}" ]; then
+								echo "wget --no-check-certificate https://src.fedoraproject.org/repo/pkgs/${RPM_GIT_PACKAGE_NAME}/${RPM_PACKAGE_NAME:1:-1}/${HASH_MODE,,}/${HASH_VAL}/${RPM_PACKAGE_NAME:1:-1} ${RPM_PACKAGE_NAME:1:-1}"
+								wget -c --no-check-certificate "https://src.fedoraproject.org/repo/pkgs/${RPM_GIT_PACKAGE_NAME}/${RPM_PACKAGE_NAME:1:-1}/${HASH_MODE,,}/${HASH_VAL}/${RPM_PACKAGE_NAME:1:-1}" -O ${RPM_PACKAGE_NAME:1:-1}
+							fi
+						fi
+					else
+						RPM_PACKAGE_NAME=$(echo "${line}" | awk -F' ' '{ print $2 }')
+						HASH_VAL=$(echo "${line}" | awk -F' ' '{ print $1 }')
+						TMP_VALUE=""
+						if [ ! -f ${RPM_PACKAGE_NAME} ]; then
+							wget -c --no-check-certificate "https://src.fedoraproject.org/repo/pkgs/${RPM_GIT_PACKAGE_NAME}/${RPM_PACKAGE_NAME}/${HASH_VAL}/${RPM_PACKAGE_NAME}" -O ${RPM_PACKAGE_NAME}
+						else
+							TMP_VALUE=$(md5sum ${RPM_PACKAGE_NAME} | gawk -F' ' '{ print $1 }')
+							if [ "x${TMP_VALUE}" != "x${HASH_VAL}" ]; then
+								wget -c --no-check-certificate "https://src.fedoraproject.org/repo/pkgs/${RPM_GIT_PACKAGE_NAME}/${RPM_PACKAGE_NAME}/${HASH_VAL}/${RPM_PACKAGE_NAME}" -O ${RPM_PACKAGE_NAME}
+							fi
+						fi
+					fi
+				done
+
+				mkdir -pv SOURCES
+ 				find . -maxdepth 1 -type f -exec mv '{}' SOURCES/ ';'
+				mkdir -pv SPECS
+ 				mv SOURCES/*.spec SPECS
+			popd
+			;;
 		*)
 			;;
 	esac
 fi
 
-if [ "x${PKG_SUBMODULE}" == "x1" ] || [ "x${PKG_FORMAT}" == "xrpm" ]; then
+if [ "x${PKG_SUBMODULE}" == "x1" ] || [ "x${PKG_FORMAT}" == "xrpm" ] || [ "x${PKG_FORMAT}" == "xrpm_getsource" ]; then
 	echo "tar -czf ${PKG_NAME}${PKG_VERSION}_git.tar.gz ${PKG_NAME}${PKG_VERSION}_git"
 	tar -czf ${PKG_NAME}${PKG_VERSION}_git.tar.gz ${PKG_NAME}${PKG_VERSION}_git
 else
