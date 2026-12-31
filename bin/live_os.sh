@@ -115,6 +115,14 @@ if [ "x${UPDATE_MODE}" != "xTRUE" ]; then
 	done
 fi
 
+declare CORE_OVERLAY_LIST="boot sysroot"
+if [ -f ${NEW_BASE_DIR}/env/distro_core.set ]; then
+	GET_CORE_OVERLAY_LIST=$(cat ${NEW_BASE_DIR}/env/distro_core.set | awk -F'^CORE_PART=' '{ print $2}' | tail -n1)
+	if [ "x${GET_CORE_OVERLAY_LIST}" != "x" ]; then
+		CORE_OVERLAY_LIST="${GET_CORE_OVERLAY_LIST}"
+	fi
+fi
+
 if [ "x${KERNEL_ONLY}" != "xTRUE" ]; then
 	# 复制启动相关文件
 	if [ -d ${NEW_TARGET_SYSDIR}/dist/os/bootimage-squashfs ]; then
@@ -154,13 +162,6 @@ if [ "x${KERNEL_ONLY}" != "xTRUE" ]; then
 	echo "# 顺序编号 文件名称" > ${LIVE_DIRECTORY}/images/images.list
 
 	declare IMAGE_INDEX=5
-	declare CORE_OVERLAY_LIST="boot sysroot"
-	if [ -f ${NEW_BASE_DIR}/env/distro_core.set ]; then
-		GET_CORE_OVERLAY_LIST=$(cat ${NEW_BASE_DIR}/env/distro_core.set | awk -F'^CORE_PART=' '{ print $2}' | tail -n1)
-		if [ "x${GET_CORE_OVERLAY_LIST}" != "x" ]; then
-			CORE_OVERLAY_LIST="${GET_CORE_OVERLAY_LIST}"
-		fi
-	fi
 	for i in ${CORE_OVERLAY_LIST}
 	do
 		if [ -f ${LIVE_DIRECTORY}/images/${i}.${DISTRO_ARCH}.squashfs ]; then
