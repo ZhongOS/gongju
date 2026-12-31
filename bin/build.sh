@@ -429,16 +429,24 @@ function get_all_set_env_expr
 				FINAL_ENV_VALUE=""
 			fi
 			case "x${FINAL_ENV_VALUE}" in
-				"xHOST_ARCH")
+# 				"xHOST_ARCH")
+				"xBUILD_ARCH")
 					FINAL_ENV_VALUE="$(uname -m)"
+					;;
+				"xHOST_ARCH")
+					FINAL_ENV_VALUE="${ARCH_NAME}"
 					;;
 				"xTARGET_ARCH")
 					FINAL_ENV_VALUE="${ARCH_NAME}"
 					;;
 				"x")
 					case "x${i}" in
-						xhost)
+# 						xhost)
+						xbuild)
 							FINAL_ENV_VALUE="$(uname -m)"
+							;;
+						xhost)
+							FINAL_ENV_VALUE="${ARCH_NAME}"
 							;;
 						xtarget)
 							FINAL_ENV_VALUE="${ARCH_NAME}"
@@ -457,8 +465,12 @@ function get_all_set_env_expr
         		((USE_ENV_COUNT++))
 		else
 			case "x${i}" in
-				xhost)
+# 				xhost)
+				xbuild)
  					FINAL_ENV_VALUE="$(uname -m)"
+					;;
+				xhost)
+					FINAL_ENV_VALUE="${ARCH_NAME}"
 					;;
 				xtarget)
 					FINAL_ENV_VALUE="${ARCH_NAME}"
@@ -494,8 +506,12 @@ function test_filter_str
 	fi
 	TEST_VALUE=$(echo "${TEST_STR}" | awk -F'=' '{ print $2 }' | sed "s@\&@,@g" | sed "s@^\?@@g")
 	case "x${TEST_VALUE}" in
-		"xHOST_ARCH")
+# 		"xHOST_ARCH")
+		"xBUILD_ARCH")
 			TEST_VALUE=$(uname -m)
+			;;
+		"xHOST_ARCH")
+			TEST_VALUE=${ARCH_NAME}
 			;;
 		"xTARGET_ARCH")
 			TEST_VALUE=${ARCH_NAME}
@@ -509,8 +525,12 @@ function test_filter_str
 
 	if [ "x${TEST_VALUE}" == "x" ] && [ "x${GET_ENV_VALUE}" == "x" ]; then
 		case "x${TEST_KEY}" in
-			"xhost")
+# 			"xhost")
+			"xbuild")
 				TEST_VALUE=$(uname -m)
+				;;
+			"xhost")
+				TEST_VALUE=${ARCH_NAME}
 				;;
 			"xtarget")
 				TEST_VALUE=${ARCH_NAME}
@@ -894,7 +914,7 @@ function fn_run_tempfix_file
 	echo "${1}"
 	declare STEP_STAGE="${1}"
 	if [ -f ${SCRIPTS_DIR}/step/${1} ]; then
-		echo -n "执行${STEP_STAGE}的临时修改脚本……"
+		echo -n -e "\033[2K\r执行${STEP_STAGE}的临时修改脚本……"
 		tools/run_package_script.sh ${WORLD_PARM} ${1} >${NEW_TARGET_SYSDIR}/logs/overlay_tempfix_file_$(basename ${STEP_STAGE})_0000.log 2>&1
 		if [ "x$?" != "x0" ]; then
 			echo "临时修改脚本执行错误，可查看 ${NEW_TARGET_SYSDIR}/logs/overlay_tempfix_file_$(basename ${STEP_STAGE})_0000.log 获取更详细的内容。"
@@ -911,7 +931,7 @@ function fn_overlay_temp_fix_run
 	fi
 	declare STEP_STAGE="${1}"
 	if [ -f ${SCRIPTS_DIR}/step/${STEP_STAGE}/overlay_temp_fix_run ]; then
-		echo -n "执行${STEP_STAGE}的临时修改脚本……"
+		echo -n -e "\033[2K\r执行${STEP_STAGE}的临时修改脚本……"
 		tools/run_package_script.sh ${WORLD_PARM} ${STEP_STAGE}/overlay_temp_fix_run >${NEW_TARGET_SYSDIR}/logs/overlay_temp_fix_run_${STEP_STAGE}_0000.log 2>&1
 		if [ "x$?" != "x0" ]; then
 			echo "临时修改脚本执行错误，可查看 ${NEW_TARGET_SYSDIR}/logs/overlay_temp_fix_run_${STEP_STAGE}_0000.log 获取更详细的内容。"
@@ -1951,7 +1971,7 @@ function cp_file_and_sources
 	if [ -f ${NEW_BASE_DIR}/downloads/sources/files.${YONGBAO_BUILD_UUID}.list ]; then
 		mkdir -p ${NEW_TARGET_SYSDIR}/downloads/files/
 		if [ "x${1}" == "x" ]; then
-			echo -n "复制所需的源码包文件..."
+			echo -n -e "\033[2K\r复制所需的源码包文件..."
 		fi
 		for cp_file in $(cat ${NEW_BASE_DIR}/downloads/sources/files.${YONGBAO_BUILD_UUID}.list | sort | uniq)
 		do
@@ -1965,7 +1985,7 @@ function cp_file_and_sources
 	if [ -f ${NEW_BASE_DIR}/downloads/sources/resources.${YONGBAO_BUILD_UUID}.list ]; then
 		mkdir -p ${NEW_TARGET_SYSDIR}/files/
 		if [ "x${1}" == "x" ]; then
-			echo -n "复制所需的资源文件..."
+			echo -n -e "\033[2K\r复制所需的资源文件..."
 		fi
 		cp -a ${NEW_BASE_DIR}/files/step/* ${NEW_TARGET_SYSDIR}/files/
 		pushd ${NEW_BASE_DIR}/downloads/files/step > /dev/null
@@ -1994,7 +2014,7 @@ function start_download_source
 		else
 			echo -e "\e[32m失败！\e[0m"
 		fi
-		echo -n "尝试再次下载 ${1} 所需的源码包及资源文件..."
+		echo -n -e "\033[2K\r尝试再次下载 ${1} 所需的源码包及资源文件..."
 	done
 	cp_file_and_sources 0
 }
@@ -2015,7 +2035,7 @@ function start_download_source_for_version_index
 		else
 			echo -e "\e[32m失败！\e[0m"
 		fi
-		echo -n "尝试再次下载 ${1} 所需的源码包及资源文件..."
+		echo -n -e "\033[2K\r尝试再次下载 ${1} 所需的源码包及资源文件..."
 	done
 	cp_file_and_sources 0
 }
@@ -2184,7 +2204,7 @@ function packagedir_to_pack
 	if [ -d ${1}/${2}.strip ]; then
 		mv ${1}/${2}.strip{,.$(date +%Y%m%d%H%M%S)}
 	fi
-	echo -n "清理独立软件包目录 ${1}/${2} ..."
+	echo -n -e "\033[2K\r清理独立软件包目录 ${1}/${2} ..."
 	cp -a ${1}/${2} ${1}/${2}.strip
 
 # 	echo "tools/strip_step.sh ${WORLD_PARM} ${3} ${1}/${2}.strip"  >> ${NEW_TARGET_SYSDIR}/temp/cover_package.txt
@@ -2232,6 +2252,62 @@ function get_fit_error_info
 	return 0
 }
 
+function get_env_one_str
+{
+	if [ "x${1}" == "x" ]; then
+		echo "${ARCH_NAME}"
+		return 0
+	fi
+
+	if [ "x${2}" == "x" ]; then
+		echo "${ARCH_NAME}"
+		return 0
+	fi
+
+	local ENV_ONE_STR_KEY=""
+	local ENV_ONE_STR_VALUE=""
+	local i=""
+	for i in ${1}
+	do
+		ENV_ONE_STR_KEY=$(echo ${i} | awk -F'=' '{ print $1 }')
+		ENV_ONE_STR_VALUE=$(echo ${i} | awk -F'=' '{ print $2 }')
+		if [ "x${ENV_ONE_STR_KEY}" == "x${2}" ]; then
+			echo "${ENV_ONE_STR_VALUE}"
+			break;
+		fi
+	done
+	return 0
+}
+
+function can_run_step
+{
+	local STEP_RUN_ENV=""
+	local TARGET_HOST_NAME="${ARCH_NAME}"
+	if [ "x${1}" == "x" ]; then
+		echo "0"
+	fi
+	if [ "x${2}" != "x" ]; then
+		TARGET_HOST_NAME="$(get_env_one_str "${2}" "host")"
+	fi
+	if [ -f ${NEW_BASE_DIR}/env/${1}/overlay.set ]; then
+		STEP_RUN_ENV=$(cat ${NEW_BASE_DIR}/env/${1}/overlay.set | grep "^run_env=" | awk -F'^run_env=' '{ print $2 }')
+		case "x${STEP_RUN_ENV}" in
+			xnative)
+				if [ "$(uname -m)" == "${TARGET_HOST_NAME}" ] || [ "x$(get_env_one_str "${2}" "run_arch")" == "xall" ]; then
+					echo "1"
+				else
+					echo "0"
+				fi
+				;;
+			*)
+				echo "1"
+				;;
+		esac
+	else
+		echo "9"
+	fi
+	return
+}
 
 function finish_pack_run
 {
@@ -2250,6 +2326,7 @@ function finish_pack_run
 	if [ -f ${NEW_BASE_DIR}/env/${STEP_STAGE}/overlay.set ]; then
 		declare OS_RUN_OVERLAY_DIR=$(get_overlay_dirname ${NEW_BASE_DIR}/env/${STEP_STAGE}/overlay.set)
 		if [ -f ${SCRIPTS_DIR}/step/${SCRIPT_FILE}.finish_run ]; then
+			tools/run_package_script.sh ${WORLD_PARM} ${SCRIPT_FILE}.finish_run >${NEW_TARGET_SYSDIR}/logs/${STATUS_LOG_FILE}_finish_run.log 2>&1 2>&1
 		fi
 	fi
 }
@@ -2299,7 +2376,7 @@ else
 		echo "因指定了索引文件 ${SET_INDEX_STEP_FILE} ，不支持再指定 “${1}” 作为编译筛选目标。"
 		exit 1
 	fi
-	echo -n "指定了索引文件 ${SET_INDEX_STEP_FILE} ..."
+	echo -n -e "\033[2K\r指定了索引文件 ${SET_INDEX_STEP_FILE} ..."
 	if [ ! -f "${SET_INDEX_STEP_FILE}" ]; then
 		echo "不存在!"
 		exit 1
@@ -2549,6 +2626,13 @@ do
 	PACKAGE_VERSION=$(get_package_version "${STEP_STAGE}" "${PACKAGE_NAME}")
 	PACKAGE_GIT_COMMIT=""
 
+	SHOW_PACKAGE_OPT="$(get_all_set_env_expr "${PACKAGE_ALL_OPT}")"
+
+	if [ "x$(can_run_step "${STEP_STAGE}" "${SHOW_PACKAGE_OPT}")" == "x0" ]; then
+		echo -n -e "\033[2K\r${STEP_STAGE}/${PACKAGE_NAME} 不适合在当前环境下工作，跳过。\r"
+		continue;
+	fi
+
 	if [ "x${SINGLE_PACKAGE}" == "x1" ] && [ "x${PACKAGE_NAME}" == "xfinal_run" ]; then
 		continue;
 	fi
@@ -2556,10 +2640,12 @@ do
 	if [ -f ${SCRIPTS_DIR}/step/${STEP_STAGE}/${PACKAGE_NAME}.parmfilter ]; then
 # 		test_filter_form_opt "${PACKAGE_ALL_OPT}" "${SCRIPTS_DIR}/step/${STEP_STAGE}/${PACKAGE_NAME}.parmfilter"
 		if [ "x$(test_filter_form_opt "${PACKAGE_ALL_OPT}" "${SCRIPTS_DIR}/step/${STEP_STAGE}/${PACKAGE_NAME}.parmfilter" )" != "x0" ]; then
-			if [ "x$(get_all_set_env_expr "${PACKAGE_ALL_OPT}")" == "x" ]; then
+# 			if [ "x$(get_all_set_env_expr "${PACKAGE_ALL_OPT}")" == "x" ]; then
+			if [ "x${SHOW_PACKAGE_OPT}" == "x" ]; then
 				echo -e "\r\e[33m发现 ${STEP_STAGE} 组中的 ${PACKAGE_NAME} 软件包当前设置不符合制作条件。\e[0m"
 			else
-				echo -e "\r\e[33m发现 ${STEP_STAGE} 组中的 ${PACKAGE_NAME} 软件包因 "$(get_all_set_env_expr "${PACKAGE_ALL_OPT}")" 设置而不符合制作条件。跳过！\e[0m"
+# 				echo -e "\r\e[33m发现 ${STEP_STAGE} 组中的 ${PACKAGE_NAME} 软件包因 "$(get_all_set_env_expr "${PACKAGE_ALL_OPT}")" 设置而不符合制作条件。跳过！\e[0m"
+				echo -e "\r\e[33m发现 ${STEP_STAGE} 组中的 ${PACKAGE_NAME} 软件包因 "${SHOW_PACKAGE_OPT}" 设置而不符合制作条件。跳过！\e[0m"
 			fi
 			continue;
 		fi
@@ -2655,9 +2741,9 @@ do
 			mkdir -p ${NEW_TARGET_SYSDIR}/status/${STEP_STAGE}
 		fi
 		if ([ -f ${NEW_TARGET_SYSDIR}/status/${STEP_STAGE}/${STATUS_FILE} ] || [ -f ${NEW_TARGET_SYSDIR}/status/update/${STEP_STAGE}/${STATUS_FILE} ]) && [ "x${SINGLE_PACKAGE}" == "x0" ] ; then
-			SHOW_PACKAGE_OPT="$(get_all_set_env_expr "${PACKAGE_ALL_OPT}")"
-#			echo "test ${NEW_TARGET_SYSDIR}/status/${STEP_STAGE}/${STATUS_FILE}"
-#			echo "${PACKAGE_GIT_COMMIT}tools/show_package_script.sh ${WORLD_PARM} -n ${SCRIPT_FILE}"
+# 			SHOW_PACKAGE_OPT="$(get_all_set_env_expr "${PACKAGE_ALL_OPT}")"
+# #			echo "test ${NEW_TARGET_SYSDIR}/status/${STEP_STAGE}/${STATUS_FILE}"
+# #			echo "${PACKAGE_GIT_COMMIT}tools/show_package_script.sh ${WORLD_PARM} -n ${SCRIPT_FILE}"
 			echo "${PACKAGE_GIT_COMMIT}$(tools/show_package_script.sh ${WORLD_PARM} -n ${SCRIPT_FILE})" | md5sum -c ${NEW_TARGET_SYSDIR}/status/${STEP_STAGE}/${STATUS_FILE} 2>/dev/null > /dev/null
 			if [ "$?" == "0" ] && ([ "x${FORCE_BUILD}" == "x0" ] || [ "x${FORCE_ALL_BUILD}" == "x0" ]); then
 				TEST_WATCH_PACKAGE=$(test_watch_step "${STEP_STAGE}" "${PACKAGE_NAME}" "${STATUS_FILE}")
@@ -2666,12 +2752,12 @@ do
 # 				TEST_WATCH_PACKAGE=0
 				if [ "x${TEST_WATCH_PACKAGE}" == "x0" ]; then
 					if [ "x${SHOW_PACKAGE_OPT}" == "x" ]; then
-						echo -n -e "\r${STEP_STAGE} 组中的 ${PACKAGE_NAME} 软件包已完成制作。\033[0K"
+						echo -n -e "\033[2K\r${STEP_STAGE} 组中的 ${PACKAGE_NAME} 软件包已完成制作。\033[0K"
 					else
-						echo -n -e "\r${STEP_STAGE} 组中的 ${PACKAGE_NAME} 软件包 ${SHOW_PACKAGE_OPT} 已完成制作。\033[0K"
+						echo -n -e "\033[2K\r${STEP_STAGE} 组中的 ${PACKAGE_NAME} 软件包 ${SHOW_PACKAGE_OPT} 已完成制作。\033[0K"
 					fi
 					create_os_run "${SCRIPT_FILE}" "${STEP_STAGE}" "${PACKAGE_NAME}" "${PACKAGE_INDEX}"
-					finish_pack_run "${SCRIPT_FILE}" "${STEP_STAGE}" "${PACKAGE_NAME}" "${PACKAGE_INDEX}"
+# 					finish_pack_run "${SCRIPT_FILE}" "${STEP_STAGE}" "${PACKAGE_NAME}"
 					continue;
 				else
 					echo -e "\r\e[033m${STEP_STAGE} 组中的 ${PACKAGE_NAME} 因相关步骤的重构而要重新执行。\e[0m\033[0K"
@@ -2687,9 +2773,9 @@ do
 						TEST_WATCH_PACKAGE=$(test_watch_step "${STEP_STAGE}" "${PACKAGE_NAME}" "${STATUS_FILE}")
 						if [ "x${TEST_WATCH_PACKAGE}" == "x0" ]; then
 							if [ "x${SHOW_PACKAGE_OPT}" == "x" ]; then
-								echo -n -e "\r${STEP_STAGE} 组中的 ${PACKAGE_NAME} 软件包已完成制作。\033[0K"
+								echo -n -e "\033[2K\r${STEP_STAGE} 组中的 ${PACKAGE_NAME} 软件包已完成制作。\033[0K"
 							else
-								echo -n -e "\r${STEP_STAGE} 组中的 ${PACKAGE_NAME} 软件包 ${SHOW_PACKAGE_OPT} 已完成制作。\033[0K"
+								echo -n -e "\033[2K\r${STEP_STAGE} 组中的 ${PACKAGE_NAME} 软件包 ${SHOW_PACKAGE_OPT} 已完成制作。\033[0K"
 							fi
 							create_os_run "${SCRIPT_FILE}" "${STEP_STAGE}" "${PACKAGE_NAME}" "${PACKAGE_INDEX}"
 							continue;
@@ -2714,7 +2800,7 @@ do
 				start_download_source_for_version_index "${STEP_STAGE}/${PACKAGE_NAME}" "${OPT_SET_VERSION_INDEX}"
 			fi
 		fi
-		SHOW_PACKAGE_OPT="$(get_all_set_env_expr "${PACKAGE_ALL_OPT}")"
+# 		SHOW_PACKAGE_OPT="$(get_all_set_env_expr "${PACKAGE_ALL_OPT}")"
 		if [ "x${SHOW_PACKAGE_OPT}" == "x" ]; then
 			echo -e "\r开始执行 ${STEP_STAGE} 组中的 ${PACKAGE_NAME} 软件包的制作步骤...\033[0K"
 		else
@@ -2764,7 +2850,7 @@ do
 
 	grep "^${STEP_STAGE}$" ${NEW_TARGET_SYSDIR}/logs/step_begin_run_save > /dev/null
 	if [ "x$?" == "x0" ]; then
-		echo -n "运行 ${STEP_STAGE} 初始化脚本..."
+		echo -n -e "\033[2K\r运行 ${STEP_STAGE} 初始化脚本..."
 		tools/run_package_script.sh ${WORLD_PARM} ${STEP_STAGE}/begin_run >${NEW_TARGET_SYSDIR}/logs/begin_run_${STEP_STAGE}.log 2>&1
 		if [ "x$?" != "x0" ]; then
 			echo -e "\e[031m错误！\e[0m"
@@ -2794,15 +2880,15 @@ do
 	if [ "x${PACKAGE_NAME}" != "xfinal_run" ]; then
 		if [ "x${PACKAGE_VERSION}" != "xNULL" ]; then
 			if [ "x${PACKAGE_ISGIT}" != "xTrue" ]; then
-				echo -n "制作 ${STEP_STAGE} 组中的 ${PACKAGE_NAME} - ${PACKAGE_VERSION} 软件包..."
+				echo -n -e "\033[2K\r制作 ${STEP_STAGE} 组中的 ${PACKAGE_NAME} - ${PACKAGE_VERSION} 软件包..."
 			else
-				echo -n "制作 ${STEP_STAGE} 组中的 ${PACKAGE_NAME} - ${PACKAGE_GIT_BRANCH} ${PACKAGE_VERSION} 软件包..."
+				echo -n -e "\033[2K\r制作 ${STEP_STAGE} 组中的 ${PACKAGE_NAME} - ${PACKAGE_GIT_BRANCH} ${PACKAGE_VERSION} 软件包..."
 			fi
 		else
-			echo -n "制作 ${STEP_STAGE} 组中的 ${PACKAGE_NAME} 软件包..."
+			echo -n -e "\033[2K\r制作 ${STEP_STAGE} 组中的 ${PACKAGE_NAME} 软件包..."
 		fi
 	else
-		echo -n "执行 ${STEP_STAGE} 组中的完成脚本..."
+		echo -n -e "\033[2K\r执行 ${STEP_STAGE} 组中的完成脚本..."
 	fi
 
 	STATUS_LOG_FILE="${STATUS_FILE}"
@@ -2874,6 +2960,15 @@ do
 		esac
 	fi
 
+	if [ -f ${SCRIPTS_DIR}/step/${STEP_STAGE}/${PACKAGE_NAME}.finish_run ]; then
+		echo -e "\e[032m完成！\e[0m"
+
+		echo -n -e "\033[2K\r运行 ${STEP_STAGE} 组中的 ${PACKAGE_NAME} 完成后的工作..."
+		finish_pack_run "${SCRIPT_FILE}" "${STEP_STAGE}" "${PACKAGE_NAME}"
+		if [ "x$?" != "x0" ]; then
+			echo -e "\e[31m错误: ${STEP_STAGE}/${PACKAGE_NAME}.finish_run 脚本运行失败，请查看 ${NEW_TARGET_SYSDIR}/logs/${STATUS_LOG_FILE}_finish_run.log 文件。\e[0m"
+		fi
+	fi
 
 	if [ -f ${NEW_BASE_DIR}/env/${STEP_STAGE}/overlay.set ]; then
 		overlay_umount
@@ -2931,8 +3026,6 @@ do
 	fi
 
 	echo -e "\e[032m完成！\e[0m"
-
-	finish_pack_run "${SCRIPT_FILE}" "${STEP_STAGE}" "${PACKAGE_NAME}" "${PACKAGE_INDEX}"
 
 	# 对 SINALE_PACKAGE 方式构建的步骤进行打包
 	if [ "x${PACKAGE_NAME}" != "xfinal_run" ] && [ "x${SINGLE_PACKAGE}" == "x1" ] && ( [ "x${SINGLE_PACKAGE_TAR}" != "xnone" ] && [ "x${SINGLE_PACKAGE_TAR}" != "" ] ) ; then
