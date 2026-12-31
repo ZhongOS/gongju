@@ -801,8 +801,8 @@ function unpack_for_pkg_format
 # 			rpmbuild --target=${3} -bp SPECS/${2}.spec --define "_topdir ${PWD}"
 			rpmbuild --target=${3} -bp SPECS/${2}.spec --define "_topdir ${PWD}" --define "_dbpath ${PWD}/rpmdb" --define "_tmppath ${PWD}/tmp" --nodeps
 
-			RPM_PACKAGE_NAME=$(rpm --define "_topdir ${PWD}" --define "_dbpath ${PWD}/rpmdb" --define "_tmppath ${PWD}/tmp" --specfile --target=${3} --info SPECS/${2}.spec | grep Name | head -n1 | awk -F':' '{ print $2 }' | sed "s@ @@g")
-			RPM_PACKAGE_VERSION=$(rpm --define "_topdir ${PWD}" --define "_dbpath ${PWD}/rpmdb" --define "_tmppath ${PWD}/tmp" --specfile --target=${3} --info SPECS/${2}.spec | grep Version | head -n1 | awk -F':' '{ print $2 }' | sed "s@ @@g")
+			RPM_PACKAGE_NAME=$(LC_ALL=C rpm --define "_topdir ${PWD}" --define "_dbpath ${PWD}/rpmdb" --define "_tmppath ${PWD}/tmp" --specfile --target=${3} --info SPECS/${2}.spec | grep Name | head -n1 | awk -F':' '{ print $2 }' | sed "s@ @@g")
+			RPM_PACKAGE_VERSION=$(LC_ALL=C rpm --define "_topdir ${PWD}" --define "_dbpath ${PWD}/rpmdb" --define "_tmppath ${PWD}/tmp" --specfile --target=${3} --info SPECS/${2}.spec | grep Version | head -n1 | awk -F':' '{ print $2 }' | sed "s@ @@g")
 			if [ "x${4}" == "x" ]; then
 				if [ -d BUILD/${RPM_PACKAGE_NAME}-${RPM_PACKAGE_VERSION}-build ]; then
 					cd BUILD/${RPM_PACKAGE_NAME}-${RPM_PACKAGE_VERSION}-build/${RPM_PACKAGE_NAME}-${RPM_PACKAGE_VERSION}*
@@ -819,24 +819,59 @@ function unpack_for_pkg_format
 			fi
 			;;
 		xrpm_raw_source)
-			RPM_PACKAGE_NAME=$(rpm --define "_topdir ${PWD}" --define "_dbpath ${PWD}/rpmdb" --define "_tmppath ${PWD}/tmp" --specfile --target=${3} --info SPECS/${2}.spec | grep Name | head -n1 | awk -F':' '{ print $2 }' | sed "s@ @@g")
-			RPM_PACKAGE_VERSION=$(rpm --define "_topdir ${PWD}" --define "_dbpath ${PWD}/rpmdb" --define "_tmppath ${PWD}/tmp" --specfile --target=${3} --info SPECS/${2}.spec | grep Version | head -n1 | awk -F':' '{ print $2 }' | sed "s@ @@g")
+			RPM_PACKAGE_NAME=$(LC_ALL=C rpm --define "_topdir ${PWD}" --define "_dbpath ${PWD}/rpmdb" --define "_tmppath ${PWD}/tmp" --specfile --target=${3} --info SPECS/${2}.spec | grep Name | head -n1 | awk -F':' '{ print $2 }' | sed "s@ @@g")
+			RPM_PACKAGE_VERSION=$(LC_ALL=C rpm --define "_topdir ${PWD}" --define "_dbpath ${PWD}/rpmdb" --define "_tmppath ${PWD}/tmp" --specfile --target=${3} --info SPECS/${2}.spec | grep Version | head -n1 | awk -F':' '{ print $2 }' | sed "s@ @@g")
 			mkdir -p BUILD
 			if [ "x${4}" == "x" ]; then
-				UNPACK_FILE_NAME=$(find SOURCES/ -maxdepth 1 -type f -name "${RPM_PACKAGE_NAME}-${RPM_PACKAGE_VERSION}*.tar.*" ! -name "*.sig" ! -name "*.asc" | sort -n | tail -n 1)
+				if [ "x${RPM_PACKAGE_NAME}" == "x" ]; then
+					UNPACK_FILE_NAME=$(find SOURCES/ -maxdepth 1 -type f -name "*.tar.*" ! -name "*.sig" ! -name "*.asc" | sort -n | tail -n 1)
+				else
+					UNPACK_FILE_NAME=$(find SOURCES/ -maxdepth 1 -type f -name "${RPM_PACKAGE_NAME}-${RPM_PACKAGE_VERSION}*.tar.*" ! -name "*.sig" ! -name "*.asc" | sort -n | tail -n 1)
+				fi
 				if [ "x${UNPACK_FILE_NAME}" != "x" ]; then
 					tar xvf ${UNPACK_FILE_NAME} -C BUILD/
 #				else
 #					tar xvf SOURCES/${RPM_PACKAGE_NAME}-${RPM_PACKAGE_VERSION}*.tar.* -C BUILD/
 				fi
-				cd BUILD/${RPM_PACKAGE_NAME}-${RPM_PACKAGE_VERSION}*
-			else
-				RPM_PACKAGE_VERSION_DIR=$(echo "${4}" | sed "s@<PACKAGE_NAME>@${RPM_PACKAGE_NAME}@g" | sed "s@<PACKAGE_VERSION>@${RPM_PACKAGE_VERSION}@g" | sed "s@[^[:alnum:]._<>/-]@@g")
-				UNPACK_FILE_NAME=$(find SOURCES/ -maxdepth 1 -type f -name "${RPM_PACKAGE_VERSION_DIR##/*}*.tar.*" ! -name "*.sig" ! -name "*.asc" | sort -n | tail -n 1)
-				if [ "x${UNPACK_FILE_NAME}" != "x" ]; then
-					tar xvf ${UNPACK_FILE_NAME} -C BUILD/
+				if [ "x${RPM_PACKAGE_NAME}" == "x" ]; then
+					cd BUILD/*
+				else
+					cd BUILD/${RPM_PACKAGE_NAME}-${RPM_PACKAGE_VERSION}*
 				fi
-				cd BUILD/${RPM_PACKAGE_VERSION_DIR}*
+			else
+				if [[ "${4}" != *\** ]]; then
+					if [ "x${RPM_PACKAGE_NAME}" == "x" ]; then
+						RPM_PACKAGE_NAME_STR=$(echo "${4}" | sed "s@[^[:alnum:]._<>/-]@@g")
+						UNPACK_FILE_NAME=$(find SOURCES/ -maxdepth 1 -type f -name "${RPM_PACKAGE_NAME_STR##/*}*.tar.*" ! -name "*.sig" ! -name "*.asc" ! -name "*.diff" ! -name "*.patch" | sort -n | tail -n 1)
+					else
+						RPM_PACKAGE_NAME_STR=$(echo "${4}" | sed "s@<PACKAGE_NAME>@${RPM_PACKAGE_NAME}@g" | sed "s@<PACKAGE_VERSION>@${RPM_PACKAGE_VERSION}@g" | sed "s@[^[:alnum:]._<>/-]@@g")
+						UNPACK_FILE_NAME=$(find SOURCES/ -maxdepth 1 -type f -name "${RPM_PACKAGE_NAME_STR##/*}*.tar.*" ! -name "*.sig" ! -name "*.asc" ! -name "*.diff" ! -name "*.patch" | sort -n | tail -n 1)
+					fi
+					RPM_PACKAGE_VERSION_DIR=$(basename ${UNPACK_FILE_NAME%%.*})
+				else
+					if [ "x${RPM_PACKAGE_NAME}" == "x" ]; then
+						RPM_PACKAGE_NAME_STR=$(echo "${4}" | sed "s@[^[:alnum:]._<>/-]@@g")
+						UNPACK_FILE_NAME=$(find SOURCES/ -maxdepth 1 -type f -name "${4}" ! -name "*.sig" ! -name "*.asc" ! -name "*.diff" ! -name "*.patch" | sort -n | tail -n 1)
+					else
+						RPM_PACKAGE_NAME_STR=$(echo "${4}" | sed "s@<PACKAGE_NAME>@${RPM_PACKAGE_NAME}@g" | sed "s@<PACKAGE_VERSION>@${RPM_PACKAGE_VERSION}@g" | sed "s@[^[:alnum:]._<>/-]@@g")
+						UNPACK_FILE_NAME=$(find SOURCES/ -maxdepth 1 -type f -name "${4}" ! -name "*.sig" ! -name "*.asc" ! -name "*.diff" ! -name "*.patch" | sort -n | tail -n 1)
+					fi
+					RPM_PACKAGE_VERSION_DIR="${4}"
+				fi
+
+				if [ "x${UNPACK_FILE_NAME}" != "x" ]; then
+					case "${UNPACK_FILE_NAME}" in
+						*.zip)
+							unzip ${UNPACK_FILE_NAME} -d BUILD/
+							;;
+						*)
+							tar xvf ${UNPACK_FILE_NAME} -C BUILD/
+							;;
+					esac
+					cd BUILD/${RPM_PACKAGE_VERSION_DIR}*
+				else
+					cd BUILD/
+				fi
 			fi
 			;;
 		*)
@@ -863,13 +898,126 @@ function check_gnu_Makefile
 	fi
 }
 
+
+function save_package_to_dist
+{
+# save_package_to_dist RPMS "*.rpm" "rpms" "${TAG_NAME}" "${STEP_BUILDNAME}/${RPM_PACKAGE_NAME}/${RPM_PACKAGE_VERSION}"
+
+	if [ "x${1}" == "x" ]; then
+		exit 1
+	fi
+	declare SAVE_SOURCE_DIR="${1}"
+	declare SAVE_SOURCE_NAME_MODE="${2}"
+	if [ "x${2}" == "x" ]; then
+		SAVE_SOURCE_NAME_MODE="*"
+	fi
+	declare SAVE_SOURCE_FORMAT="${3}"
+	if [ "x${3}" == "x" ]; then
+		SAVE_SOURCE_FORMAT="pkgs"
+	fi
+	declare SAVE_SOURCE_ARCHNAME="${4}"
+	if [ "x${4}" == "x" ]; then
+		SAVE_SOURCE_ARCHNAME="${ARCH_NAME}"
+	fi
+	declare SAVE_DIST_EXT_DIR="${5}"
+
+	declare SAVE_PACKAGE_DIST_DIR="${DIST_DIRECTORY}/${SAVE_SOURCE_FORMAT}/${SAVE_SOURCE_ARCHNAME}/${SAVE_DIST_EXT_DIR}/"
+
+	if [ -d ${SAVE_PACKAGE_DIST_DIR} ]; then
+		rm -f ${SAVE_PACKAGE_DIST_DIR}/*
+	else
+		mkdir -pv ${SAVE_PACKAGE_DIST_DIR}/
+	fi
+	find ${SAVE_SOURCE_DIR} -type f -name "${SAVE_SOURCE_NAME_MODE}" -exec cp '{}' ${SAVE_PACKAGE_DIST_DIR}/ ';'
+}
+
+function change_root_run
+{
+#  "${LINUX_SYSROOT_DIR}" "${PWD}" "build" "/tools/bin:/tools/sbin" "/tools/bin/bash" \
+#                         "cd /build && rpmbuild -bb SPECS/${RPM_PACKAGE_NAME}.spec --define \"_topdir \${PWD}\" --define \"_dbpath \${PWD}/rpmdb\" --define \"_tmppath \${PWD}/tmp\" --define \"_rpmconfigdir /usr/lib/rpm\" --nodeps"
+
+	if [ "x${1}" == "x" ]; then
+		exit 1
+	fi
+	if [ "x${2}" == "x" ]; then
+		exit 1
+	fi
+	declare CHANGE_SYSROOT_DIR="${1}"
+	declare CHANGE_SOURCE_DIR="${2}"
+	declare CHANGE_SYSROOT_USER="${3}"
+	declare CHANGE_SYSROOT_ENV_PATH="${4}"
+# 	declare CHANGE_SYSROOT_BASH="${5}"
+	declare CHANGE_SYSROOT_RUN_COMMAND="${5}"
+
+#         sudo systemd-nspawn -D ${CHANGE_SYSROOT_DIR} \
+#                 -a -u ${3} \
+#                 --bind ${CHANGE_SOURCE_DIR}:/build \
+#                 --capability=cap_ipc_lock \
+#                 --setenv=TERM=vt100 \
+#                 --setenv=SHELL=/bin/bash \
+#                 --setenv=HOME=/build \
+#                 --setenv=PATH=/usr/bin:/bin:/usr/sbin:/sbin:${CHANGE_SYSROOT_ENV_PATH} \
+#                 --setenv=LANG=C.UTF-8 \
+#                 --resolv-conf=off \
+#                 ${CHANGE_SYSROOT_BASH} --login -c \
+# 		"${CHANGE_SYSROOT_RUN_COMMAND}"
+
+        sudo systemd-nspawn -D ${CHANGE_SYSROOT_DIR} \
+                -a -u ${3} \
+                --bind ${CHANGE_SOURCE_DIR}:/build \
+                --capability=cap_ipc_lock \
+                --setenv=TERM=vt100 \
+                --setenv=SHELL=/bin/bash \
+                --setenv=HOME=/build \
+                --setenv=PATH=/usr/bin:/bin:/usr/sbin:/sbin:${CHANGE_SYSROOT_ENV_PATH} \
+                --setenv=LANG=C.UTF-8 \
+                --resolv-conf=off \
+                /bin/bash --login -c \
+		"${CHANGE_SYSROOT_RUN_COMMAND}"
+}
+
 function install_for_pkg_format
 {
+	declare INSTALL_SYSROOT_DIR="${3}"
+	declare INSTALL_ARCHNAME="${4}"
+	if [ "x${INSTALL_ARCHNAME}" == "x" ]; then
+		INSTALL_ARCHNAME="${ARCH_NAME}"
+	fi
+	declare INSTALL_PACKAGEVERSION="${5}"
+	if [ "x${INSTALL_PACKAGEVERSION}" == "x" ]; then
+		INSTALL_PACKAGEVERSION=$(get_package_version ${STEP_BUILDNAME}_${STEP_PACKAGENAME})
+	fi
+
+	declare INSTALL_FILE_MODE_STR="${2}"
+	declare INSTALL_FILE_MODE="*"
+	declare INVERT_MODE=0
+	if [ "x${INSTALL_FILE_MODE_STR}" == "x" ]; then
+		INSTALL_FILE_MODE="*"
+	else
+		if [ "x${INSTALL_FILE_MODE_STR:0:1}" == "x^" ]; then
+			INVERT_MODE=1
+			INSTALL_FILE_MODE="${INSTALL_FILE_MODE_STR:1}"
+		else
+			INSTALL_FILE_MODE="${INSTALL_FILE_MODE_STR}"
+		fi
+		if [[ "${INSTALL_FILE_MODE}" != *\** ]]; then
+			INSTALL_FILE_MODE="${2}-${INSTALL_PACKAGEVERSION}-*"
+		fi
+	fi
+
 	case "x${1}" in
 		xtar)
 			;;
 		xrpm)
-			ls ${NEW_TARGET_SYSDIR}/dist/rpms/${RUN_TARGET_ARCH}/${STEP_BUILDNAME}/${STEP_PACKAGENAME}/7.3.3/loongarch64/
+			if [ "x${INVERT_MODE}" == "x0" ]; then
+				INSTALL_FIND_FILES="$(find ${NEW_TARGET_SYSDIR}/dist/rpms/${INSTALL_ARCHNAME}/${STEP_BUILDNAME}/${STEP_PACKAGENAME}/${INSTALL_PACKAGEVERSION}/ -type f -name "${INSTALL_FILE_MODE}.rpm" -printf '%p \\\n' | awk -F'/' '{ print $NF }' | sed '$ s/\\$//')"
+			else
+				INSTALL_FIND_FILES="$(find ${NEW_TARGET_SYSDIR}/dist/rpms/${INSTALL_ARCHNAME}/${STEP_BUILDNAME}/${STEP_PACKAGENAME}/${INSTALL_PACKAGEVERSION}/ -type f ! -name "${INSTALL_FILE_MODE}.rpm" -printf '%p \\\n' | awk -F'/' '{ print $NF }' | sed '$ s/\\$//')"
+			fi
+			if [ "x${INSTALL_FIND_FILES}" != "x" ]; then
+				change_root_run "${INSTALL_SYSROOT_DIR}" "${NEW_TARGET_SYSDIR}/dist/rpms/${INSTALL_ARCHNAME}/${STEP_BUILDNAME}/${STEP_PACKAGENAME}/${INSTALL_PACKAGEVERSION}/" "root" "/tools/bin:/tools/sbin" \
+					"cd /build && rpm -ih ${INSTALL_FIND_FILES} --nodeps --nosignature --force"
+			fi
 			;;
 		*)
 			echo "无法识别指定的格式 ${1} ，无法进行处理。"
