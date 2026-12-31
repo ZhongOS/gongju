@@ -168,6 +168,7 @@ if [ "x${PKG_FORMAT}" != "xsource" ]; then
 							fi
 						fi
 					else
+						RPM_GIT_PACKAGE_NAME=$(echo "${PKG_URL##*/}" | sed "s@\.git\$@@g")
 						RPM_PACKAGE_NAME=$(echo "${line}" | awk -F' ' '{ print $2 }')
 						HASH_VAL=$(echo "${line}" | awk -F' ' '{ print $1 }')
 						TMP_VALUE=""
